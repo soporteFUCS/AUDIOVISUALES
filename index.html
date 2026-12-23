@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Seguimiento audiovisuales</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header><h1>Seguimiento audiovisuales</h1></header>
+<main>
+  {% if ok %}<p class="aviso ok">Registro guardado.</p>{% endif %}
+  {% if error %}<p class="aviso error">{{ error }}</p>{% endif %}
+
+  <form method="post" action="/">
+    <label>Ticket <input name="ticket" value="{{ datos.ticket }}" required></label>
+    <label>Persona que tomó el material
+      <select name="persona" required>
+        <option value="">Selecciona un técnico</option>
+        {% for t in tecnicos %}<option {% if datos.persona == t %}selected{% endif %}>{{ t }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Fecha de la solicitud <input type="date" name="fecha_solicitud" value="{{ datos.fecha_solicitud }}" required></label>
+    <label>Fecha de toma del material <input type="date" name="fecha_toma" value="{{ datos.fecha_toma }}" required></label>
+    <label class="ancho">Link (Google Drive) <input type="url" name="link" value="{{ datos.link }}" placeholder="https://drive.google.com/..." required></label>
+    <label class="ancho">Título <input name="titulo" value="{{ datos.titulo }}" required></label>
+    <label>Solicitante <input name="solicitante" value="{{ datos.solicitante }}" required></label>
+    <label>Área
+      <select name="area" required>
+        <option value="">Selecciona un área</option>
+        {% for a in areas %}<option {% if datos.area == a %}selected{% endif %}>{{ a }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="ancho">Observaciones <textarea name="observaciones" rows="3">{{ datos.observaciones }}</textarea></label>
+    <fieldset class="ancho">
+      <legend>Formato</legend>
+      {% for f in ["Vertical", "Horizontal"] %}
+      <label class="opcion">
+        <input type="radio" name="formato" value="{{ f }}" {% if datos.formato == f %}checked{% endif %} required>
+        <span class="marco {{ f|lower }}"></span> {{ f }}
+      </label>
+      {% endfor %}
+    </fieldset>
+    <button class="ancho">Guardar registro</button>
+  </form>
+
+  <section>
+    <h2>Registros</h2>
+    {% if registros %}
+    <p><a href="/exportar">Descargar para Excel (CSV)</a></p>
+    <div class="tabla">
+      <table>
+        <tr>{% for nombre in campos.values() %}<th>{{ nombre }}</th>{% endfor %}</tr>
+        {% for r in registros %}
+        <tr>{% for c in campos %}<td>{% if c == "link" %}<a href="{{ r[c] }}" target="_blank" rel="noopener">Abrir</a>{% else %}{{ r[c] }}{% endif %}</td>{% endfor %}</tr>
+        {% endfor %}
+      </table>
+    </div>
+    {% else %}<p>Aún no hay registros. Llena el formulario para crear el primero.</p>{% endif %}
+  </section>
+</main>
+</body>
+</html>
