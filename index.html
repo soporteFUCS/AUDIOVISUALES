@@ -1,63 +1,296 @@
-<!doctype html>
+
+Seguimiento supabase
+ · HTML
+<!DOCTYPE html>
 <html lang="es">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Seguimiento audiovisuales</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seguimiento audiovisuales</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{--bg:#eef0f4;--panel:#fff;--ink:#182033;--line:#c9ceda;--acc:#3346c7;--bad:#b3261e;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#141824;--panel:#1e2433;--ink:#e8ebf3;--line:#3a4256;--acc:#8f9cff;--bad:#ff8a80;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 20px;border-bottom:6px solid var(--acc);background:var(--panel)}
+h1{margin:0;font-size:1.4rem}
+h2{font-size:1.05rem;margin:0 0 12px}
+main{max-width:1200px;margin:auto;padding:20px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px;margin-bottom:18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+label{display:block;font-weight:600}
+input,select,textarea{width:100%;padding:8px;margin-top:4px;border:1px solid var(--line);border-radius:4px;background:var(--panel);color:var(--ink);font:inherit}
+fieldset{border:0;padding:0;margin:0}legend{font-weight:600}
+fieldset label{display:inline-block;margin:10px 14px 0 0;font-weight:400}
+fieldset input{width:auto}
+.ancho{grid-column:1/-1}
+button{padding:8px 14px;border:1px solid var(--acc);border-radius:4px;background:var(--acc);color:var(--panel);font:inherit;cursor:pointer}
+button.sec{background:transparent;color:var(--acc)}
+button.bad{background:transparent;color:var(--bad);border-color:var(--bad)}
+.tabla{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{border-bottom:1px solid var(--line);padding:8px;text-align:left;vertical-align:top}
+th{white-space:nowrap}
+a{color:var(--acc)}
+#login{max-width:340px;margin:40px auto}
+#login label,#login button{margin-bottom:12px}
+.msg{color:var(--bad);margin:0}
+[hidden]{display:none!important}
+</style>
 </head>
 <body>
-<header><h1>Seguimiento audiovisuales</h1></header>
+<header>
+  <h1>Seguimiento audiovisuales</h1>
+  <div id="sesion" hidden><span id="quien"></span> <button class="sec" onclick="$('clave').hidden=!$('clave').hidden">Cambiar contraseña</button> <button class="sec" onclick="salir()">Cerrar sesión</button></div>
+</header>
 <main>
-  {% if ok %}<p class="aviso ok">Registro guardado.</p>{% endif %}
-  {% if error %}<p class="aviso error">{{ error }}</p>{% endif %}
-
-  <form method="post" action="/">
-    <label>Ticket <input name="ticket" value="{{ datos.ticket }}" required></label>
-    <label>Persona que tomó el material
-      <select name="persona" required>
-        <option value="">Selecciona un técnico</option>
-        {% for t in tecnicos %}<option {% if datos.persona == t %}selected{% endif %}>{{ t }}</option>{% endfor %}
-      </select>
-    </label>
-    <label>Fecha de la solicitud <input type="date" name="fecha_solicitud" value="{{ datos.fecha_solicitud }}" required></label>
-    <label>Fecha de toma del material <input type="date" name="fecha_toma" value="{{ datos.fecha_toma }}" required></label>
-    <label class="ancho">Link (Google Drive) <input type="url" name="link" value="{{ datos.link }}" placeholder="https://drive.google.com/..." required></label>
-    <label class="ancho">Título <input name="titulo" value="{{ datos.titulo }}" required></label>
-    <label>Solicitante <input name="solicitante" value="{{ datos.solicitante }}" required></label>
-    <label>Área
-      <select name="area" required>
-        <option value="">Selecciona un área</option>
-        {% for a in areas %}<option {% if datos.area == a %}selected{% endif %}>{{ a }}</option>{% endfor %}
-      </select>
-    </label>
-    <label class="ancho">Observaciones <textarea name="observaciones" rows="3">{{ datos.observaciones }}</textarea></label>
-    <fieldset class="ancho">
-      <legend>Formato</legend>
-      {% for f in ["Vertical", "Horizontal"] %}
-      <label class="opcion">
-        <input type="radio" name="formato" value="{{ f }}" {% if datos.formato == f %}checked{% endif %} required>
-        <span class="marco {{ f|lower }}"></span> {{ f }}
-      </label>
-      {% endfor %}
-    </fieldset>
-    <button class="ancho">Guardar registro</button>
-  </form>
-
-  <section>
+  <section id="login">
+    <h2>Iniciar sesión</h2>
+    <form onsubmit="entrar(event)">
+      <label>Correo <input id="u" type="email" required autocomplete="username"></label>
+      <label>Contraseña <input id="p" type="password" required autocomplete="current-password"></label>
+      <button>Entrar</button>
+      <p class="msg" id="error"></p>
+    </form>
+  </section>
+ 
+  <section id="clave" hidden>
+    <h2>Cambiar contraseña</h2>
+    <form class="grid" onsubmit="cambiarClave(event)">
+      <label>Nueva contraseña <input type="password" name="n1" minlength="8" required autocomplete="new-password"></label>
+      <label>Repítela <input type="password" name="n2" minlength="8" required autocomplete="new-password"></label>
+      <div class="ancho"><button>Guardar contraseña</button></div>
+    </form>
+  </section>
+ 
+  <section id="usuarios" hidden>
+    <h2>Usuarios</h2>
+    <form class="grid" onsubmit="crearUsuario(event)">
+      <label>Nombre <input name="nombre" required></label>
+      <label>Correo <input type="email" name="correo" required autocomplete="off"></label>
+      <label>Contraseña temporal <input name="clave" minlength="8" required autocomplete="off"></label>
+      <label>Rol <select name="rol"><option value="tecnico">Técnico</option><option value="editor">Editor</option><option value="admin">Admin</option></select></label>
+      <div class="ancho"><button>Crear usuario</button></div>
+    </form>
+    <form class="grid" id="fu" onsubmit="guardarUsuario(event)" hidden>
+      <label>Nombre <input name="nombre" required></label>
+      <label>Rol <select name="rol"><option value="tecnico">Técnico</option><option value="editor">Editor</option><option value="admin">Admin</option></select></label>
+      <div class="ancho"><button>Guardar cambios</button> <button type="button" class="sec" onclick="$('fu').hidden=true">Cancelar</button></div>
+    </form>
+    <div class="tabla"><table id="tu"></table></div>
+  </section>
+ 
+  <section id="cajaAreas" hidden>
+    <h2>Áreas</h2>
+    <form class="grid" onsubmit="agregarArea(event)">
+      <label>Nueva área <input name="nombre" required></label>
+      <div class="ancho"><button>Agregar área</button></div>
+    </form>
+    <div class="tabla"><table id="ta"></table></div>
+  </section>
+ 
+  <section id="formulario" hidden>
+    <h2 id="tituloForm">Nuevo registro</h2>
+    <form class="grid" id="fr" onsubmit="guardarRegistro(event)">
+      <label>Ticket <input name="ticket" required></label>
+      <label>Persona que tomó el material <select name="persona_id" required></select></label>
+      <label>Fecha de la solicitud <input type="date" name="fsol" required></label>
+      <label>Fecha de toma del material <input type="date" name="ftoma" required></label>
+      <label>Link (Google Drive) <input type="url" name="link" pattern="https://(drive|docs)\.google\.com/.*" placeholder="https://drive.google.com/..." title="Pega un enlace de Google Drive" required></label>
+      <label>Título <input name="titulo" required></label>
+      <label>Solicitante <input name="solicitante" required></label>
+      <label>Área <select name="area" required></select></label>
+      <fieldset><legend>Formato</legend>
+        <label><input type="radio" name="formato" value="Vertical" required> Vertical</label>
+        <label><input type="radio" name="formato" value="Horizontal"> Horizontal</label>
+      </fieldset>
+      <label class="ancho">Observaciones <textarea name="obs" rows="3"></textarea></label>
+      <div class="ancho"><button>Guardar registro</button> <button type="reset" class="sec" onclick="cancelar()">Cancelar</button></div>
+    </form>
+  </section>
+ 
+  <section id="registros" hidden>
     <h2>Registros</h2>
-    {% if registros %}
-    <p><a href="/exportar">Descargar para Excel (CSV)</a></p>
-    <div class="tabla">
-      <table>
-        <tr>{% for nombre in campos.values() %}<th>{{ nombre }}</th>{% endfor %}</tr>
-        {% for r in registros %}
-        <tr>{% for c in campos %}<td>{% if c == "link" %}<a href="{{ r[c] }}" target="_blank" rel="noopener">Abrir</a>{% else %}{{ r[c] }}{% endif %}</td>{% endfor %}</tr>
-        {% endfor %}
-      </table>
+    <div class="grid">
+      <label>Buscar <input id="buscar" oninput="pintar()" placeholder="Ticket, título, solicitante..."></label>
+      <label id="cajaFiltro">Técnico <select id="filtro" onchange="pintar()"></select></label>
+      <label class="fechas">Filtrar por <select id="campoFecha" onchange="pintar()"><option value="fsol">Fecha de la solicitud</option><option value="ftoma">Fecha de toma del material</option></select></label>
+      <label class="fechas">Desde <input type="date" id="desde" onchange="pintar()"></label>
+      <label class="fechas">Hasta <input type="date" id="hasta" onchange="pintar()"></label>
     </div>
-    {% else %}<p>Aún no hay registros. Llena el formulario para crear el primero.</p>{% endif %}
+    <p class="fechas"><button class="sec" onclick="$('desde').value=$('hasta').value='';pintar()">Quitar fechas</button></p>
+    <p><button id="excel" onclick="exportar()">Descargar Excel</button></p>
+    <div class="tabla"><table id="tr"></table></div>
   </section>
 </main>
+ 
+<script>
+// 1. Pon aquí los datos de tu proyecto (Supabase > Project Settings > API)
+const SUPABASE_URL="https://wqpbourtylvmjbyfqcdy.supabase.co";
+const SUPABASE_KEY="sb_publishable_g11mZHsP2qaGI5eJ51dG_w_KW4GNaad"; // NUNCA la service_role ni la secreta
+let areas=[];
+ 
+const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+let yo=null,editU=null,editR=null,usuarios=[],registros=[];
+const $=id=>document.getElementById(id);
+const esc=t=>String(t??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const nombreDe=id=>usuarios.find(u=>u.id===id)?.nombre||"";
+function opciones(sel,lista,primera){sel.innerHTML=`<option value="">${primera}</option>`+lista.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join("")}
+function fallo(error){if(error)alert("No se pudo completar: "+error.message);return !!error}
+ 
+async function entrar(e){
+  e.preventDefault();
+  const {error}=await sb.auth.signInWithPassword({email:$("u").value.trim(),password:$("p").value});
+  if(error){$("error").textContent="No se pudo entrar. Revisa el correo y la contraseña.";return}
+  e.target.reset();iniciar();
+}
+async function cambiarClave(e){
+  e.preventDefault();
+  const f=e.target;
+  if(f.n1.value!==f.n2.value){alert("Las contraseñas no coinciden.");return}
+  const {error}=await sb.auth.updateUser({password:f.n1.value});
+  if(!fallo(error)){f.reset();$("clave").hidden=true;alert("Contraseña actualizada.")}
+}
+async function salir(){await sb.auth.signOut();location.reload()}
+ 
+async function cargar(){
+  const u=await sb.from("perfiles").select("*").order("nombre");
+  if(fallo(u.error))return;
+  usuarios=u.data;
+  const a=await sb.from("areas").select("nombre").order("nombre");
+  if(fallo(a.error))return;
+  areas=a.data.map(x=>x.nombre);
+  pintarAreas();
+  let todo=[];
+  for(let i=0;;i+=1000){ // Supabase entrega máximo 1000 filas por consulta
+    const x=await sb.from("registros").select("*").order("id").range(i,i+999);
+    if(fallo(x.error))return;
+    todo=todo.concat(x.data);
+    if(x.data.length<1000)break;
+  }
+  registros=todo.map(r=>({...r,persona:nombreDe(r.persona_id),autor:nombreDe(r.autor_id)}));
+  listas();pintar();
+}
+ 
+async function iniciar(){
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session)return;
+  const {data,error}=await sb.from("perfiles").select("*").eq("id",session.user.id).single();
+  if(error||!data.activo){$("error").textContent="Tu usuario aún no está activo. Habla con el administrador.";await sb.auth.signOut();return}
+  yo=data;$("error").textContent="";
+  $("login").hidden=true;$("sesion").hidden=false;$("registros").hidden=false;
+  $("quien").textContent=yo.nombre+" ("+yo.rol+")";
+  $("usuarios").hidden=$("excel").hidden=yo.rol!=="admin";
+  $("cajaAreas").hidden=yo.rol!=="admin";
+  $("formulario").hidden=yo.rol!=="tecnico";
+  $("cajaFiltro").hidden=yo.rol==="tecnico";
+  document.querySelectorAll(".fechas").forEach(x=>x.hidden=yo.rol==="tecnico");
+  cancelar();cargar();
+}
+ 
+function listas(){
+  const f=$("fr"),p=f.persona_id.value,a=f.area.value,t=$("filtro").value;
+  const tec=usuarios.filter(u=>u.rol==="tecnico");
+  opciones(f.persona_id,tec.filter(u=>u.activo).map(u=>[u.id,u.nombre]),"Selecciona una persona");
+  opciones(f.area,areas.map(x=>[x,x]),"Selecciona un área");
+  opciones($("filtro"),tec.map(u=>[u.nombre,u.nombre]),"Todos");
+  f.persona_id.value=p;f.area.value=a;$("filtro").value=t;
+}
+ 
+function editarUsuario(id){
+  const u=usuarios.find(x=>x.id===id),f=$("fu");
+  editU=id;f.hidden=false;f.nombre.value=u.nombre;f.rol.value=u.rol;f.nombre.focus();
+}
+async function crearUsuario(e){
+  e.preventDefault();
+  const f=e.target;
+  const {data,error}=await sb.functions.invoke("crear-usuario",{body:Object.fromEntries(new FormData(f))});
+  if(error){
+    const d=await error.context?.json?.().catch(()=>null);
+    alert(d?.mensaje||"No se pudo crear. Revisa que la función crear-usuario esté publicada.");
+  }else{alert(data.mensaje);f.reset()}
+  cargar();
+}
+async function restablecer(id){
+  const clave=prompt("Nueva contraseña temporal para "+nombreDe(id)+" (mínimo 8 caracteres):");
+  if(clave===null)return;
+  if(clave.length<8){alert("La contraseña necesita 8 caracteres o más.");return}
+  const {data,error}=await sb.functions.invoke("crear-usuario",{body:{id,clave}});
+  if(error){
+    const d=await error.context?.json?.().catch(()=>null);
+    alert(d?.mensaje||"No se pudo restablecer. Revisa la función crear-usuario.");
+  }else alert(data.mensaje);
+}
+async function guardarUsuario(e){
+  e.preventDefault();
+  const f=e.target;
+  const {error}=await sb.from("perfiles").update({nombre:f.nombre.value.trim(),rol:f.rol.value}).eq("id",editU);
+  if(!fallo(error)){f.hidden=true;cargar()}
+}
+async function activar(id,valor){
+  const {error}=await sb.from("perfiles").update({activo:valor}).eq("id",id);
+  if(!fallo(error))cargar();
+}
+ 
+function pintarAreas(){
+  $("ta").innerHTML=areas.map((n,i)=>`<tr><td>${esc(n)}</td><td><button class="bad" onclick="borrarArea(${i},this)">Quitar</button></td></tr>`).join("");
+}
+async function agregarArea(e){
+  e.preventDefault();
+  const f=e.target,nombre=f.nombre.value.trim();
+  if(!nombre)return;
+  const {error}=await sb.from("areas").insert({nombre});
+  if(!fallo(error)){f.reset();cargar()}
+}
+async function borrarArea(i,b){
+  if(!b.dataset.ok){b.dataset.ok=1;b.textContent="Confirmar";return}
+  const {error}=await sb.from("areas").delete().eq("nombre",areas[i]);
+  if(!fallo(error))cargar();
+}
+async function guardarRegistro(e){
+  e.preventDefault();
+  const f=e.target,d=Object.fromEntries(new FormData(f));
+  const {error}=editR?await sb.from("registros").update(d).eq("id",editR):await sb.from("registros").insert(d);
+  if(!fallo(error)){f.reset();cancelar();cargar()}
+}
+function cancelar(){editR=null;$("tituloForm").textContent="Nuevo registro"}
+function editarRegistro(id){
+  const r=registros.find(x=>x.id===id),f=$("fr");
+  editR=id;
+  if(!areas.includes(r.area))f.area.add(new Option(r.area,r.area));
+  if(![...f.persona_id.options].some(o=>o.value===r.persona_id))f.persona_id.add(new Option(r.persona,r.persona_id));
+  ["ticket","persona_id","fsol","ftoma","link","titulo","solicitante","area","formato","obs"].forEach(k=>f.elements[k].value=r[k]);
+  $("tituloForm").textContent="Editar registro "+r.ticket;
+  f.scrollIntoView();
+}
+ 
+const COLS=[["ticket","Ticket"],["persona","Tomó el material"],["fsol","Fecha solicitud"],["ftoma","Fecha toma"],["link","Link"],["titulo","Título"],["solicitante","Solicitante"],["area","Área"],["formato","Formato"],["obs","Observaciones"],["autor","Registrado por"]];
+function visibles(){
+  const q=$("buscar").value.toLowerCase(),t=$("filtro").value;
+  const c=$("campoFecha").value,d=$("desde").value,h=$("hasta").value;
+  return registros.filter(r=>(yo.rol==="tecnico"||((!d||r[c]>=d)&&(!h||r[c]<=h)))&&(yo.rol!=="tecnico"||r.autor_id===yo.id)&&(yo.rol==="tecnico"||!t||r.autor===t)&&COLS.some(([k])=>String(r[k]).toLowerCase().includes(q)));
+}
+function pintar(){
+  const tec=yo.rol==="tecnico",filas=visibles();
+  $("tr").innerHTML="<tr>"+COLS.map(c=>`<th>${c[1]}</th>`).join("")+(tec?"<th></th>":"")+"</tr>"+
+    (filas.map(r=>"<tr>"+COLS.map(([k])=>k==="link"?`<td><a href="${esc(r.link)}" target="_blank" rel="noopener">Abrir</a></td>`:`<td>${esc(r[k])}</td>`).join("")+(tec?`<td><button class="sec" onclick="editarRegistro(${r.id})">Editar</button></td>`:"")+"</tr>").join("")
+    ||`<tr><td colspan="12">No hay registros para mostrar.</td></tr>`);
+  if(yo.rol==="admin")$("tu").innerHTML="<tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Estado</th><th>Registros</th><th></th></tr>"+
+    usuarios.filter(u=>u.id!==yo.id).map(u=>`<tr><td>${esc(u.nombre)}</td><td>${esc(u.correo)}</td><td>${esc(u.rol)}</td><td>${u.activo?"Activo":"Inactivo"}</td><td>${registros.filter(r=>r.autor_id===u.id).length}</td><td><button class="sec" onclick="editarUsuario('${u.id}')">Editar</button> <button class="sec" onclick="restablecer('${u.id}')">Restablecer contraseña</button> <button class="${u.activo?"bad":"sec"}" onclick="activar('${u.id}',${!u.activo})">${u.activo?"Desactivar":"Activar"}</button></td></tr>`).join("");
+}
+ 
+// El Excel incluye TODOS los registros, sin importar los filtros
+function exportar(){
+  if(!window.XLSX){alert("Se necesita internet para generar el Excel.");return}
+  const hoja=XLSX.utils.json_to_sheet(registros.map(r=>Object.fromEntries(COLS.map(([k,n])=>[n,r[k]]))),{header:COLS.map(c=>c[1])});
+  hoja["!cols"]=COLS.map(()=>({wch:22}));
+  const libro=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(libro,hoja,"Registros");
+  XLSX.writeFile(libro,"seguimiento_audiovisuales.xlsx");
+}
+iniciar();
+</script>
 </body>
 </html>
